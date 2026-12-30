@@ -27,9 +27,82 @@ export class CivicMap {
     this.radiusCircle = null;
     this.centerMarker = null;
     this.markersById = new Map();
+    this.markerCategoriesById = new Map();
     this.isReady = false;
     this.theme = 'light';
     this.activeId = null;
+    this.pendingFitBounds = null;
+    this.pendingCenterView = null;
+    this.pendingFocusId = null;
+    this.pendingFocusCoords = null;
+    this.pendingFocusOpenPopup = false;
+    this.invalidateTimer = null;
+    this.popupTimer = null;
+  }
+
+  isVisible() {
+    const container = document.getElementById(this.containerId);
+    if (!container || container.offsetParent === null) return false;
+    const rect = container.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  createOfficeIcon(category, isSelected) {
+    const cat = getCategory(category);
+    return window.L.divIcon({
+      className: 'civic-marker-wrapper',
+      html: `
+        <div class="civic-marker ${isSelected ? 'is-active' : ''}" style="--pin-color: ${cat.color};">
+          <span class="civic-marker-inner">${cat.icon}</span>
+        </div>
+      `,
+      iconSize: isSelected ? [40, 40] : [32, 32],
+      iconAnchor: isSelected ? [20, 40] : [16, 32],
+      popupAnchor: [0, isSelected ? -36 : -30]
+    });
+  }
+
+  clearPendingFocus() {
+    this.pendingFocusId = null;
+    this.pendingFocusCoords = null;
+    this.pendingFocusOpenPopup = false;
+  }
+
+  scheduleOpenPopup(marker, expectedId, delayMs = 260) {
+    clearTimeout(this.popupTimer);
+    this.popupTimer = setTimeout(() => {
+      if (!this.isReady || !this.isVisible()) return;
+      if (this.activeId !== expectedId) return;
+      if (!this.markersLayer || !this.markersLayer.hasLayer(marker)) return;
+      marker.openPopup();
+    }, delayMs);
+  }
+
+  setActiveOffice(id = null) {
+    const nextId = id || null;
+    const prevId = this.activeId;
+    if (prevId === nextId) return;
+
+    if (prevId && this.markersById.has(prevId)) {
+      const prevMarker = this.markersById.get(prevId);
+      const prevCat = this.markerCategoriesById.get(prevId);
+      prevMarker.setIcon(this.createOfficeIcon(prevCat, false));
+      prevMarker.setZIndexOffset(100);
+    }
+
+    this.activeId = nextId;
+
+    if (nextId && this.markersById.has(nextId)) {
+      const nextMarker = this.markersById.get(nextId);
+      const nextCat = this.markerCategoriesById.get(nextId);
+      nextMarker.setIcon(this.createOfficeIcon(nextCat, true));
+      nextMarker.setZIndexOffset(900);
+    }
+
+    if (!nextId) {
+      clearTimeout(this.popupTimer);
+      this.clearPendingFocus();
+    }
   }
 
   init(theme = 'light') {
@@ -90,10 +163,53 @@ export class CivicMap {
     this.tileLayer.addTo(this.map);
   }
 
-  invalidateSize() {
-    if (this.map) {
-      setTimeout(() => this.map.invalidateSize(), 120);
+  flushPendingView() {
+    if (!this.isReady || !this.isVisible()) return;
+    this.map.invalidateSize({ animate: false });
+
+    if (this.pendingFocusId) {
+      const focusId = this.pendingFocusId;
+      const focusCoords = this.pendingFocusCoords;
+      const openPopup = this.pendingFocusOpenPopup;
+      const pendingBounds = this.pendingFitBounds;
+      const pendingCenter = this.pendingCenterView;
+      this.clearPendingFocus();
+
+      const marker = this.markersById.get(focusId);
+      if (marker) {
+        this.pendingFitBounds = null;
+        this.pendingCenterView = null;
+        this.map.setView(marker.getLatLng(), Math.max(this.map.getZoom() || 12, 15), { animate: false });
+        if (openPopup) {
+          this.scheduleOpenPopup(marker, focusId, 60);
+        }
+        return;
+      }
+      if (!pendingBounds && !pendingCenter && focusCoords) {
+        this.map.setView(focusCoords, 14, { animate: false });
+        return;
+      }
     }
+
+    if (this.pendingFitBounds) {
+      const bounds = this.pendingFitBounds;
+      this.pendingFitBounds = null;
+      this.pendingCenterView = null;
+      this.map.fitBounds(bounds, { padding: [46, 46], maxZoom: 15, animate: false });
+    } else if (this.pendingCenterView) {
+      const { latlng, zoom } = this.pendingCenterView;
+      this.pendingCenterView = null;
+      this.map.setView(latlng, zoom, { animate: false });
+    }
+  }
+
+  invalidateSize() {
+    if (!this.map) return;
+    clearTimeout(this.invalidateTimer);
+    this.invalidateTimer = setTimeout(() => {
+      if (!this.isVisible()) return;
+      this.flushPendingView();
+    }, 120);
   }
 
   setSearchArea(lat, lng, radiusKm = 5, label = '') {
@@ -127,8 +243,10 @@ export class CivicMap {
   renderMarkers(items, { fitBounds = true } = {}) {
     if (!this.isReady) return;
 
+    clearTimeout(this.popupTimer);
     this.markersLayer.clearLayers();
     this.markersById.clear();
+    this.markerCategoriesById.clear();
 
     const coords = [];
 
@@ -138,18 +256,7 @@ export class CivicMap {
 
       const cat = getCategory(item.category);
       const isSelected = item.id === this.activeId;
-
-      const icon = window.L.divIcon({
-        className: 'civic-marker-wrapper',
-        html: `
-          <div class="civic-marker ${isSelected ? 'is-active' : ''}" style="--pin-color: ${cat.color};">
-            <span class="civic-marker-inner">${cat.icon}</span>
-          </div>
-        `,
-        iconSize: isSelected ? [40, 40] : [32, 32],
-        iconAnchor: isSelected ? [20, 40] : [16, 32],
-        popupAnchor: [0, isSelected ? -36 : -30]
-      });
+      const icon = this.createOfficeIcon(item.category, isSelected);
 
       const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${item.lat},${item.lng}`)}`;
       const popupHtml = `
@@ -187,28 +294,58 @@ export class CivicMap {
 
       marker.addTo(this.markersLayer);
       this.markersById.set(item.id, marker);
+      this.markerCategoriesById.set(item.id, item.category);
       coords.push([item.lat, item.lng]);
     });
 
     if (fitBounds && coords.length > 0) {
       const bounds = window.L.latLngBounds(coords);
       if (this.centerMarker) bounds.extend(this.centerMarker.getLatLng());
-      this.map.fitBounds(bounds, { padding: [46, 46], maxZoom: 15 });
+      if (this.isVisible()) {
+        this.pendingFitBounds = null;
+        this.pendingCenterView = null;
+        this.map.fitBounds(bounds, { padding: [46, 46], maxZoom: 15 });
+      } else {
+        this.pendingFitBounds = bounds;
+        this.pendingCenterView = null;
+      }
     } else if (fitBounds && this.centerMarker) {
-      this.map.setView(this.centerMarker.getLatLng(), 13);
+      const center = this.centerMarker.getLatLng();
+      if (this.isVisible()) {
+        this.pendingFitBounds = null;
+        this.pendingCenterView = null;
+        this.map.setView(center, 13);
+      } else {
+        this.pendingFitBounds = null;
+        this.pendingCenterView = { latlng: center, zoom: 13 };
+      }
     }
   }
 
   focusOffice(item, { openPopup = true } = {}) {
-    this.activeId = item?.id || null;
-    if (!this.isReady || !item) return;
+    if (!item) {
+      this.setActiveOffice(null);
+      return;
+    }
 
+    this.setActiveOffice(item.id);
+    if (!this.isReady) return;
+
+    if (!this.isVisible()) {
+      clearTimeout(this.popupTimer);
+      this.pendingFocusId = item.id;
+      this.pendingFocusCoords = item.lat != null && item.lng != null ? [item.lat, item.lng] : null;
+      this.pendingFocusOpenPopup = openPopup;
+      return;
+    }
+
+    this.clearPendingFocus();
     const marker = this.markersById.get(item.id);
     if (marker) {
       const target = marker.getLatLng();
       this.map.flyTo(target, Math.max(this.map.getZoom(), 15), { duration: 0.45 });
       if (openPopup) {
-        setTimeout(() => marker.openPopup(), 260);
+        this.scheduleOpenPopup(marker, item.id, 260);
       }
     } else if (item.lat != null && item.lng != null) {
       this.map.flyTo([item.lat, item.lng], 14, { duration: 0.45 });

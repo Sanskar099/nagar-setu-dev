@@ -1,6 +1,6 @@
 // NagarSetu Service Worker — caches app shell & seed directory for fast, offline-friendly PWA support
 
-const CACHE_NAME = 'nagarsetu-shell-v1';
+const CACHE_NAME = 'nagarsetu-shell-v2';
 const APP_SHELL = [
   './',
   './index.html',

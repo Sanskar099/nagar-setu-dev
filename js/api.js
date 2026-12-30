@@ -452,10 +452,10 @@ export async function searchAuthoritiesNear(location, radiusKm = 5) {
     fetchOsmAuthorities(lat, lng, radiusKm)
   ]);
 
-  // Include curated entries within max(radiusKm, 12km) so major city HQ offices always surface
+  // Include curated entries strictly within the selected radius
   const curatedNearby = seedAll
     .map((item) => ({ ...item, distance: distanceKm(lat, lng, item.lat, item.lng) }))
-    .filter((item) => item.distance <= Math.max(radiusKm, 12));
+    .filter((item) => item.distance <= radiusKm);
 
   const osmNearby = osmResult.items.map((item) => ({
     ...item,
@@ -474,11 +474,13 @@ export async function searchAuthoritiesNear(location, radiusKm = 5) {
   const merged = deduplicateAuthorities([
     ...curatedNearby,
     ...osmNearby,
-    ...filteredIp.map((x) => ({ ...x, distance: 0 }))
+    ...filteredIp.map((x) => ({ ...x, distance: null }))
   ]).sort((a, b) => {
-    // Sort curated offices at the very top only when reasonably close, otherwise by distance
-    const distDiff = (a.distance ?? 999) - (b.distance ?? 999);
-    return distDiff;
+    const aApprox = a.hasExactPin === false || a.distance == null || Number.isNaN(a.distance);
+    const bApprox = b.hasExactPin === false || b.distance == null || Number.isNaN(b.distance);
+    if (aApprox !== bApprox) return aApprox ? 1 : -1;
+    if (aApprox && bApprox) return 0; // preserve relative order for approximate records
+    return a.distance - b.distance;
   });
 
   return {

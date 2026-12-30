@@ -35,6 +35,19 @@ const state = {
 
 const els = {};
 let civicMap;
+let searchRequestId = 0;
+let wasMapVisible = false;
+
+function clearBusyButtons() {
+  if (els.searchBtn) {
+    els.searchBtn.disabled = false;
+    els.searchBtn.classList.remove('is-busy');
+  }
+  if (els.gpsBtn) {
+    els.gpsBtn.disabled = false;
+    els.gpsBtn.classList.remove('is-busy');
+  }
+}
 
 function loadSavedOffices() {
   try {
@@ -136,13 +149,21 @@ function updateNetworkBanner() {
   els.offlineBanner.hidden = navigator.onLine;
 }
 
-async function runAreaSearch(location, { showBannerMsg = '' } = {}) {
+async function runAreaSearch(location, { showBannerMsg = '', requestId = null } = {}) {
   if (!location) return;
+  if (requestId !== null && requestId !== searchRequestId) return;
+  const reqId = requestId ?? ++searchRequestId;
+  if (requestId === null) clearBusyButtons();
+
   state.location = location;
   state.showingSavedOnly = false;
   state.activeOfficeId = null;
   els.savedToggleBtn?.classList.remove('is-active');
   closeDrawer();
+  if (civicMap && civicMap.isReady) {
+    civicMap.setActiveOffice(null);
+    civicMap.clearPendingFocus();
+  }
 
   try {
     localStorage.setItem(LAST_LOCATION_KEY, JSON.stringify({ lat: location.lat, lng: location.lng, label: location.label, pincode: location.pincode, city: location.city, state: location.state }));
@@ -169,6 +190,7 @@ async function runAreaSearch(location, { showBannerMsg = '' } = {}) {
 
   try {
     const result = await searchAuthoritiesNear(location, state.radiusKm);
+    if (reqId !== searchRequestId) return;
     state.allItems = result.items;
     state.loading = false;
 
@@ -195,6 +217,7 @@ async function runAreaSearch(location, { showBannerMsg = '' } = {}) {
 
     applyFilters({ fitMap: true });
   } catch (err) {
+    if (reqId !== searchRequestId) return;
     console.error('Search failed:', err);
     state.loading = false;
     setStatusBanner('Something went wrong while fetching nearby offices. Please retry.', 'warning');
@@ -211,21 +234,37 @@ async function handleSearchSubmit(e) {
     return;
   }
 
+  const reqId = ++searchRequestId;
+  clearBusyButtons();
   els.searchBtn.disabled = true;
   els.searchBtn.classList.add('is-busy');
   setStatusBanner(`Locating “${query}”…`, 'loading');
 
-  const location = await geocodeLocation(query);
+  let location = null;
+  try {
+    location = await geocodeLocation(query);
+  } catch (err) {
+    if (reqId !== searchRequestId) return;
+    console.error('Geocode failed:', err);
+    state.loading = false;
+    clearBusyButtons();
+    setStatusBanner(`Could not look up “${query}”. Please try again.`, 'warning');
+    showToast('Location lookup failed');
+    return;
+  }
+
+  if (reqId !== searchRequestId) return;
   els.searchBtn.disabled = false;
   els.searchBtn.classList.remove('is-busy');
 
   if (!location) {
+    state.loading = false;
     setStatusBanner(`Could not find “${query}”. Try a city name like “Lucknow”, “Mumbai”, or a 6-digit PIN code like “110001”.`, 'warning');
     showToast('Location not found');
     return;
   }
 
-  await runAreaSearch(location);
+  await runAreaSearch(location, { requestId: reqId });
 }
 
 function handleUseMyLocation() {
@@ -234,19 +273,36 @@ function handleUseMyLocation() {
     return;
   }
 
+  const reqId = ++searchRequestId;
+  clearBusyButtons();
   els.gpsBtn.disabled = true;
   els.gpsBtn.classList.add('is-busy');
   setStatusBanner('Requesting your GPS location…', 'loading');
 
   navigator.geolocation.getCurrentPosition(
     async (pos) => {
+      if (reqId !== searchRequestId) return;
       const { latitude, longitude } = pos.coords;
-      const loc = await reverseGeocode(latitude, longitude);
+      let loc;
+      try {
+        loc = await reverseGeocode(latitude, longitude);
+      } catch (err) {
+        if (reqId !== searchRequestId) return;
+        console.error('Reverse geocode failed:', err);
+        state.loading = false;
+        clearBusyButtons();
+        setStatusBanner('Unable to detect location. Try searching by PIN code or city.', 'warning');
+        showToast('Unable to detect location');
+        return;
+      }
+      if (reqId !== searchRequestId) return;
       els.gpsBtn.disabled = false;
       els.gpsBtn.classList.remove('is-busy');
-      await runAreaSearch(loc);
+      await runAreaSearch(loc, { requestId: reqId });
     },
     (err) => {
+      if (reqId !== searchRequestId) return;
+      state.loading = false;
       els.gpsBtn.disabled = false;
       els.gpsBtn.classList.remove('is-busy');
       const msg =
@@ -276,6 +332,9 @@ function selectOffice(id, { fromMap = false, openDrawer = true } = {}) {
   });
 
   if (fromMap) {
+    if (civicMap && civicMap.isReady) {
+      civicMap.setActiveOffice(id);
+    }
     const card = els.listContainer.querySelector(`[data-office-id="${CSS.escape(id)}"]`);
     if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } else if (civicMap && civicMap.isReady) {
@@ -366,8 +425,11 @@ function setMobileView(view) {
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-pressed', active);
   });
-  if (view === 'map' && civicMap) {
-    civicMap.invalidateSize();
+  if (civicMap && civicMap.isReady) {
+    if (view === 'map') {
+      civicMap.invalidateSize();
+    }
+    wasMapVisible = civicMap.isVisible();
   }
 }
 
@@ -536,6 +598,15 @@ function bindEvents() {
     }
   });
 
+  window.addEventListener('resize', () => {
+    if (!civicMap || !civicMap.isReady) return;
+    const nowVisible = civicMap.isVisible();
+    if (nowVisible && !wasMapVisible) {
+      civicMap.invalidateSize();
+    }
+    wasMapVisible = nowVisible;
+  });
+
   window.addEventListener('online', updateNetworkBanner);
   window.addEventListener('offline', updateNetworkBanner);
 
@@ -581,6 +652,7 @@ async function init() {
     onSelectOffice: (id, opts) => selectOffice(id, opts)
   });
   civicMap.init(state.theme);
+  wasMapVisible = civicMap.isVisible();
 
   bindEvents();
   registerServiceWorker();
