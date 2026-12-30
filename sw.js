@@ -43,7 +43,6 @@ self.addEventListener('fetch', (event) => {
     (url.hostname.includes('overpass') ||
       url.hostname.includes('nominatim') ||
       url.hostname.includes('postalpincode') ||
-      url.hostname.includes('cartocdn') ||
       url.hostname.includes('tile.openstreetmap'));
 
   if (isExternalApi) return;

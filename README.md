@@ -9,7 +9,7 @@ A responsive, installable **Progressive Web App (PWA)** that helps citizens find
 - **Interactive Map & List Views**: Split-screen view on desktop and a smooth List/Map toggle on mobile, featuring category-colored pins, popups, radius circle, and direct Google Maps navigation links.
 - **Quick Civic Actions**: One-tap **Call**, **Directions**, **Copy Details**, **Share**, and **Bookmark/Save** offices locally for offline access.
 - **Emergency & National Helplines**: Instant modal with pan-India numbers (`112`, `100`, `101`, `108`, `1947`, `1912`, `1800-266-6868`, `1930`, `181`, `1098`, `1915`, `104`).
-- **Light & Dark Mode**: Automatic system preference detection with manual toggle and matching light/dark map tiles.
+- **Light & Dark Mode**: Automatic system preference detection with manual toggle. The map uses OpenStreetMap's standard tiles in either theme.
 - **Zero Build Step & Offline-Ready**: Pure HTML5, CSS3, and ES modules with a Service Worker (`sw.js`) and Web App Manifest (`manifest.webmanifest`).
 
 ## Run Locally
@@ -52,7 +52,8 @@ Since there is no build step, you can deploy the folder directly to **GitHub Pag
 ## Data Attribution
 
 - **OpenStreetMap** contributors (via Nominatim & Overpass API)
+- **OpenStreetMap** standard map tiles ([tile usage policy](https://operations.osmfoundation.org/policies/tiles/); no API key required)
 - **India Post Postal PIN Code API** (`api.postalpincode.in`)
-- **CARTO** basemap tiles & **Leaflet.js**
+- **Leaflet.js**
 
 *Note: Please verify direct local desk phone numbers and office hours via the linked official portals before visiting.*

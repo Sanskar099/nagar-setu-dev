@@ -1,12 +1,9 @@
-// Interactive Leaflet map wrapper with custom SVG pins, theme-aware tiles, and offline safety
+// Interactive Leaflet map wrapper with custom SVG pins, OpenStreetMap tiles, and offline safety
 
 import { getCategory } from './categories.js';
 
-const LIGHT_TILES = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const DARK_TILES = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-const FALLBACK_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const TILE_ATTR =
-  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
+const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
 
 function escapeHtml(str = '') {
   return String(str)
@@ -144,21 +141,9 @@ export class CivicMap {
     if (this.tileLayer) {
       this.map.removeLayer(this.tileLayer);
     }
-    const url = theme === 'dark' ? DARK_TILES : LIGHT_TILES;
-    this.tileLayer = window.L.tileLayer(url, {
+    this.tileLayer = window.L.tileLayer(OSM_TILES, {
       attribution: TILE_ATTR,
-      maxZoom: 19,
-      subdomains: 'abcd'
-    });
-    this.tileLayer.on('tileerror', () => {
-      // Fallback to standard OSM tiles if CARTO is unreachable
-      if (this.tileLayer && this.tileLayer._url !== FALLBACK_TILES) {
-        this.map.removeLayer(this.tileLayer);
-        this.tileLayer = window.L.tileLayer(FALLBACK_TILES, {
-          attribution: '&copy; OpenStreetMap contributors',
-          maxZoom: 19
-        }).addTo(this.map);
-      }
+      maxZoom: 19
     });
     this.tileLayer.addTo(this.map);
   }
