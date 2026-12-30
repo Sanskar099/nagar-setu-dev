@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="NagarSetu Logo">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e3a8a" />
+      <stop offset="100%" stop-color="#2563eb" />
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f97316" />
+      <stop offset="50%" stop-color="#f8fafc" />
+      <stop offset="100%" stop-color="#16a34a" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <!-- subtle tricolor accent bar -->
+  <rect x="96" y="424" width="320" height="14" rx="7" fill="url(#accent)" opacity="0.95" />
+  <!-- civic hall / pillar building silhouette -->
+  <g fill="#ffffff">
+    <path d="M256 96 L112 184 H400 Z" />
+    <rect x="128" y="196" width="256" height="22" rx="6" />
+    <rect x="148" y="232" width="32" height="122" rx="6" />
+    <rect x="208" y="232" width="32" height="122" rx="6" />
+    <rect x="272" y="232" width="32" height="122" rx="6" />
+    <rect x="332" y="232" width="32" height="122" rx="6" />
+    <rect x="116" y="366" width="280" height="26" rx="8" />
+  </g>
+  <!-- location pin emblem on pediment -->
+  <circle cx="256" cy="154" r="14" fill="#f97316" />
+</svg>

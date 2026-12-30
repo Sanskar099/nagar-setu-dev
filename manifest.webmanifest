@@ -1,0 +1,20 @@
+{
+  "name": "NagarSetu — Local Municipal & Public Authority Directory",
+  "short_name": "NagarSetu",
+  "description": "Find addresses, phone numbers, directions, and helplines for Nagar Nigam, Jal Vibhag, police stations, post offices, Aadhaar centres, and other municipal authorities near you.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f8fafc",
+  "theme_color": "#1e3a8a",
+  "categories": ["government", "utilities", "navigation", "lifestyle"],
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
